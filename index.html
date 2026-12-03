@@ -114,10 +114,18 @@ canvas.prev{display:block;max-width:100%;max-height:52vh;margin:0 auto;border-ra
         <button data-o="both"><b>✨ Foto + GIF</b><span>O cliente recebe os dois</span></button>
       </div>
     </div>
-    <div class="card"><h2>Fotos por arte</h2>
+    <div class="card" id="cardN"><h2>Fotos na foto (arte)</h2>
       <div class="seg" id="segN"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button></div>
-      <p class="hint" id="nHint"></p>
     </div>
+    <div class="card" id="cardGN"><h2>Fotos no GIF e no vídeo</h2>
+      <div class="seg" id="segGN"><button data-n="2">2</button><button data-n="3">3</button></div>
+    </div>
+    <div class="card"><h2>Vídeo de 5 segundos com música</h2>
+      <div class="seg" id="segV"><button data-v="0">Não</button><button data-v="1">Sim</button></div>
+      <div id="vfBox" style="margin-top:10px"><div class="seg" id="segVF"><button data-m="1">Com moldura</button><button data-m="0">Sem moldura</button></div></div>
+      <p class="hint">Vídeo vertical (stories) com as fotos, a mesma cor, logo e texto da moldura e uma música padrão ao fundo.</p>
+    </div>
+    <p class="hint" id="nHint" style="text-align:center"></p>
   </section>
 
   <!-- 2. Foto -->
@@ -205,16 +213,16 @@ canvas.prev{display:block;max-width:100%;max-height:52vh;margin:0 auto;border-ra
 <!-- RESULTADO -->
 <div id="result" class="view">
   <div class="brand"><h1 id="resTitle">Sua arte ficou pronta!</h1></div>
-  <div class="seg" id="segRes" style="display:none;margin-bottom:12px"><button data-k="art">Foto</button><button data-k="gif">GIF</button></div>
+  <div class="seg" id="segRes" style="display:none;margin-bottom:12px"><button data-k="art">Foto</button><button data-k="gif">GIF</button><button data-k="vid">Vídeo</button></div>
   <div class="card" id="artCard"><canvas id="final" class="prev"></canvas></div>
   <div class="card" id="gifCardR" style="display:none"><img id="gifPrev" alt="GIF" style="display:block;max-width:100%;max-height:52vh;margin:0 auto;border-radius:6px"></div>
+  <div class="card" id="vidCardR" style="display:none"><video id="vidPrev" playsinline controls loop style="display:block;max-width:100%;max-height:60vh;margin:0 auto;border-radius:6px;background:#000"></video></div>
   <div class="card"><h2>WhatsApp do cliente (opcional)</h2>
     <input id="phone" type="tel" inputmode="tel" placeholder="(11) 91234-5678">
-    <p class="hint">Com número, salva a foto e o GIF no aparelho e abre direto a conversa do cliente (a foto também vai copiada: toque e segure no campo de mensagem e cole). Sem número, você escolhe o contato.</p>
+    <p class="hint">Com número, salva os arquivos no aparelho e abre direto a conversa do cliente (a foto também vai copiada: toque e segure no campo de mensagem e cole). Sem número, você escolhe o contato.</p>
   </div>
-  <button class="btn sage" id="wa">Enviar pelo WhatsApp</button>
-  <button class="btn ghost" id="share">Compartilhar com a foto anexada</button>
-  <button class="btn ghost" id="save">Salvar na galeria (foto e GIF)</button>
+  <button class="btn sage" id="wa">Enviar no WhatsApp</button>
+  <button class="btn ghost" id="save">Baixar imagem</button>
   <button class="btn ghost" id="retake">Refazer fotos</button>
   <button class="btn gold" id="next">Próximo cliente</button>
   <button class="btn ghost" id="home2">← Eventos</button>
@@ -232,7 +240,10 @@ const FONT='600 72px "Cormorant Garamond",Georgia,serif';
 const FONTS={elegant:{css:'"Cormorant Garamond",Georgia,serif',w:600,k:1},script:{css:'"Dancing Script","Brush Script MT",cursive',w:700,k:1.12},modern:{css:'Montserrat,system-ui,sans-serif',w:600,k:.72}};
 const fontStr=c=>{const f=FONTS[c.textFont]||FONTS.elegant;return f.w+' '+Math.round(72*f.k)+'px '+f.css};
 const OUTNAME={photo:'Foto',gif:'GIF',both:'Foto + GIF'};
-let EV=[],E=null,A=null,stream=null,photos=[],file=null,pngBlob=null,gifFile=null,gifUrl=null,outKind='art',shooting=false,facing='user',step=0;
+const usesMulti=c=>c.out!=='photo'||c.vid;                       // GIF ou vídeo
+const shotsOf=c=>Math.max(c.out!=='gif'?c.n:0,usesMulti(c)?c.gn:0);   // quantas fotos a cabine tira
+const vcfg=c=>({...c,gif:{...c.gif,orient:'v',frame:c.vf!==false}});  // vídeo: sempre vertical
+let EV=[],E=null,A=null,stream=null,photos=[],file=null,pngBlob=null,gifFile=null,gifUrl=null,vidFile=null,vidUrl=null,outKind='art',shooting=false,facing='user',step=0;
 
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',4500)}
 function show(id){qsa('.view').forEach(v=>v.classList.toggle('on',v.id===id));window.scrollTo(0,0)}
@@ -240,10 +251,10 @@ const uid=()=>'e'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 
 // ---------- configuração do evento ----------
 const defGif=()=>({frame:true,orient:'h',delay:800});
-const newCfg=()=>({id:uid(),ts:Date.now(),name:'',n:3,out:'photo',format:'strip',frame:true,color:'#3f2412',textColor:null,text:'',textFont:'elegant',footer:'quinta',logoData:null,msg:'Sua foto da cabine! 📸',countdown:3,gif:defGif()});
+const newCfg=()=>({id:uid(),ts:Date.now(),name:'',n:3,gn:3,vid:false,vf:true,out:'photo',format:'strip',frame:true,color:'#3f2412',textColor:null,text:'',textFont:'elegant',footer:'quinta',logoData:null,msg:'Sua foto da cabine! 📸',countdown:3,gif:defGif()});
 function norm(c){   // compatível com eventos salvos em versões anteriores
   const o={...c};o.out=o.out||(c.gif&&c.gif.on?'both':'photo');o.format=o.format||'strip';o.textFont=FONTS[o.textFont]?o.textFont:'elegant';
-  o.gif={...defGif(),...(c.gif||{})};if(o.out!=='photo'&&o.n<2)o.n=2;return o;
+  o.gif={...defGif(),...(c.gif||{})};o.gn=Math.min(3,Math.max(2,c.gn||c.n||2));o.vid=!!c.vid;o.vf=c.vf!==false;return o;
 }
 
 // ---------- armazenamento (IndexedDB, 1 registro por evento) ----------
@@ -309,8 +320,8 @@ function render(cv,list,c,logo){
 // GIF: cada quadro é uma foto dentro da mesma moldura (ou sem moldura)
 function gifLayout(c){
   const v=c.gif.orient==='v',fr=c.gif.frame!==false;
-  if(!fr)return v?{W:1080,H:1920,P:0,pw:1080,ph:1920,tw:405}:{W:1080,H:810,P:0,pw:1080,ph:810,tw:480};
-  return v?{W:1080,H:1920,P:60,pw:960,ph:1440,tw:405}:{W:1200,H:1310,P:60,pw:1080,ph:810,tw:480};
+  if(!fr)return v?{W:1080,H:1920,P:0,pw:1080,ph:1920,tw:576}:{W:1080,H:810,P:0,pw:1080,ph:810,tw:720};
+  return v?{W:1080,H:1920,P:60,pw:960,ph:1440,tw:576}:{W:1200,H:1310,P:60,pw:1080,ph:810,tw:720};
 }
 function gifFrame(photo,c,logo){
   const L=gifLayout(c),big=document.createElement('canvas');big.width=L.W;big.height=L.H;const x=big.getContext('2d');
@@ -387,6 +398,52 @@ async function makeGif(list,c){
   return new Blob([encodeGif(datas,W,H,c.gif.delay)],{type:'image/gif'});
 }
 
+
+// ---------- vídeo de 5 s com música ----------
+let actx=null;
+function prepAudio(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!actx)actx=new C();if(actx.state==='suspended')actx.resume()}catch(e){actx=null}}
+function playJingle(ctx,dest,t0,dur){   // trilha própria, gerada no aparelho (sem direitos autorais): 120 bpm, acordes C – G – Am
+  const master=ctx.createGain();master.gain.setValueAtTime(.0001,t0);master.gain.exponentialRampToValueAtTime(.55,t0+.25);master.gain.setValueAtTime(.55,t0+dur-.7);master.gain.exponentialRampToValueAtTime(.0001,t0+dur);master.connect(dest);
+  const note=(f,t,len,type,vol)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(g);g.connect(master);o.start(t);o.stop(t+len+.05)};
+  const ch=[[261.63,329.63,392,523.25],[196,246.94,293.66,392],[220,261.63,329.63,440]],root=[130.81,98,110],pat=[0,1,2,3,2,1,2,3];
+  for(let k=0;k<Math.floor(dur/.25);k++){const t=t0+k*.25,ci=Math.min(2,Math.floor(k/8));
+    note(ch[ci][pat[k%8]],t,.4,'triangle',.28);
+    if(k%8===0)note(root[ci],t,1.4,'sine',.5);
+    if(k%2===0){const o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(45,t+.12);g.gain.setValueAtTime(.7,t);g.gain.exponentialRampToValueAtTime(.0001,t+.22);o.connect(g);g.connect(master);o.start(t);o.stop(t+.25)}
+    else{const n=Math.floor(ctx.sampleRate*.05),buf=ctx.createBuffer(1,n,ctx.sampleRate),d=buf.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+      const s=ctx.createBufferSource(),hp=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=buf;hp.type='highpass';hp.frequency.value=7000;g.gain.value=.16;s.connect(hp);hp.connect(g);g.connect(master);s.start(t)}
+  }
+}
+async function makeVideo(list,c){
+  const vc=vcfg(c),logo=await prep(vc),frames=list.map(p=>gifFrame(p,vc,logo)),W=frames[0].width,H=frames[0].height;
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
+  const DUR=5000,k=frames.length,seg=DUR/k,FADE=Math.min(350,seg/2);
+  const draw=t=>{
+    const i=Math.min(k-1,Math.floor(t/seg)),u=t-i*seg,z=1+.035*(t/DUR);
+    const put=(f,a)=>{x.globalAlpha=a;const w=W*z,h=H*z;x.drawImage(f,(W-w)/2,(H-h)/2,w,h)};
+    x.globalAlpha=1;x.fillStyle='#000';x.fillRect(0,0,W,H);
+    if(i>0&&u<FADE){put(frames[i-1],1);put(frames[i],u/FADE)}else put(frames[i],1);
+    x.globalAlpha=1;
+  };
+  if(!window.MediaRecorder||!cv.captureStream)throw new Error('sem suporte');
+  const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  const mime=types.find(t=>MediaRecorder.isTypeSupported(t));if(!mime)throw new Error('sem formato');
+  const run=async withAudio=>{
+    draw(0);
+    const vs=cv.captureStream(30);let dest=null;
+    if(withAudio&&actx){dest=actx.createMediaStreamDestination();dest.stream.getAudioTracks().forEach(t=>vs.addTrack(t))}
+    const rec=new MediaRecorder(vs,{mimeType:mime,videoBitsPerSecond:4000000}),chunks=[],done=new Promise(r=>rec.onstop=r);
+    rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+    rec.start(250);
+    if(dest)playJingle(actx,dest,actx.currentTime+.05,DUR/1000);
+    const t0=performance.now();
+    await new Promise(res=>{const tick=()=>{const t=performance.now()-t0;if(t>=DUR){res();return}draw(t);setTimeout(tick,33)};tick()});
+    await sleep(120);rec.stop();await done;vs.getTracks().forEach(t=>t.stop());
+    return new Blob(chunks,{type:mime.split(';')[0]});
+  };
+  try{return await run(true)}catch(e){return await run(false)}   // se o aparelho não aceitar o áudio, grava só o vídeo
+}
+
 // ---------- tela inicial (eventos) ----------
 async function thumb(cv,c){
   const logo=await prep(c);let big;
@@ -400,7 +457,7 @@ async function renderHome(){
     const d=document.createElement('div');d.className='ev';
     d.innerHTML='<canvas class="th"></canvas><div class="inf"><b></b><span></span></div><div class="act"><button class="btn gold sm go">Abrir cabine</button><button class="ic ed" title="Editar">✎</button><button class="ic dup" title="Duplicar">⧉</button><button class="ic del" title="Excluir">🗑</button></div>';
     d.querySelector('b').textContent=c.name;
-    d.querySelector('span').textContent=OUTNAME[c.out]+' • '+c.n+(c.n>1?' fotos':' foto')+(c.text?' • '+c.text:'');
+    {const pt=[];if(c.out!=='gif')pt.push('Foto '+c.n);if(c.out!=='photo')pt.push('GIF '+c.gn);if(c.vid)pt.push('Vídeo');d.querySelector('span').textContent=pt.join(' • ')+(c.text?' • '+c.text:'')}
     d.querySelector('.go').onclick=()=>openCam(c);
     d.querySelector('.ed').onclick=()=>openEdit(c);
     d.querySelector('.dup').onclick=async()=>{await DB.put({...c,id:uid(),name:c.name+' (cópia)',ts:Date.now()});await reload();renderHome();toast('Evento duplicado.')};
@@ -414,7 +471,7 @@ $('imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=J
 
 // ---------- editar evento (passos) ----------
 const TITLES={base:'Evento',foto:'Foto',gif:'GIF',design:'Moldura e logo',final:'Finalizar'};
-const needsDesign=()=>(E.out!=='gif'&&E.frame!==false)||(E.out!=='photo'&&E.gif.frame!==false);
+const needsDesign=()=>(E.out!=='gif'&&E.frame!==false)||(E.out!=='photo'&&E.gif.frame!==false)||(E.vid&&E.vf!==false);
 function stepsList(){const s=['base'];if(E.out!=='gif')s.push('foto');if(E.out!=='photo')s.push('gif');if(needsDesign())s.push('design');s.push('final');return s}
 function openEdit(c){
   E=c?norm(c):newCfg();E.gif={...E.gif};step=0;
@@ -462,8 +519,12 @@ async function paintEdit(){
   if(!E)return;
   const cur=stepsList()[step],G=E.gif;
   qsa('#segOut button').forEach(b=>b.classList.toggle('on',b.dataset.o===E.out));
-  qsa('#segN button').forEach(b=>{b.classList.toggle('on',+b.dataset.n===E.n);b.classList.toggle('dis',b.dataset.n==='1'&&E.out!=='photo')});
-  $('nHint').textContent=E.out!=='photo'?'O GIF precisa de pelo menos 2 fotos.':'';
+  qsa('#segN button').forEach(b=>b.classList.toggle('on',+b.dataset.n===E.n));
+  qsa('#segGN button').forEach(b=>b.classList.toggle('on',+b.dataset.n===E.gn));
+  qsa('#segV button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===!!E.vid));
+  qsa('#segVF button').forEach(b=>b.classList.toggle('on',(b.dataset.m==='1')===(E.vf!==false)));
+  $('cardN').style.display=E.out!=='gif'?'':'none';$('cardGN').style.display=usesMulti(E)?'':'none';$('vfBox').style.display=E.vid?'':'none';
+  {const t=shotsOf(E);$('nHint').textContent='A cabine vai tirar '+t+(t>1?' fotos':' foto')+' por cliente.'+(E.out==='both'&&E.n!==E.gn?' A foto usa as '+E.n+' primeiras e o GIF as '+E.gn+'.':'')}
   qsa('#segFM button').forEach(b=>b.classList.toggle('on',b.dataset.fm===E.format));
   qsa('#segM button').forEach(b=>b.classList.toggle('on',(b.dataset.m==='1')===(E.frame!==false)));
   qsa('#segGO button').forEach(b=>b.classList.toggle('on',b.dataset.o===G.orient));
@@ -478,16 +539,19 @@ async function paintEdit(){
   $('customBox').style.display=E.footer==='custom'?'block':'none';
   const t=$('logoThumb');t.style.display=E.logoData?'block':'none';if(E.logoData)t.src=E.logoData;
   if(cur==='design')paintPicker();
-  const showArt=E.out!=='gif'&&(cur==='foto'||cur==='design'),showGif=E.out!=='photo'&&(cur==='gif'||cur==='design');
-  $('pvCard').style.display=(showArt||showGif)?'block':'none';
-  $('prev').style.display=showArt?'block':'none';$('gPrev').style.display=showGif?'block':'none';
+  const showArt=E.out!=='gif'&&(cur==='foto'||cur==='design'),showGif=E.out!=='photo'&&(cur==='gif'||cur==='design'),showVid=E.vid&&cur==='design'&&!showGif;
+  $('pvCard').style.display=(showArt||showGif||showVid)?'block':'none';
+  $('prev').style.display=showArt?'block':'none';$('gPrev').style.display=(showGif||showVid)?'block':'none';
   if(rq)return;rq=1;await new Promise(r=>requestAnimationFrame(r));rq=0;   // evita redesenhar a cada pixel arrastado
   const logo=await prep(E);
   if(showArt)render($('prev'),null,E,logo);
-  if(showGif){const f=gifFrame(phPhoto(E),E,logo),p=$('gPrev');p.width=f.width;p.height=f.height;p.getContext('2d').drawImage(f,0,0)}
+  if(showGif||showVid){const q=showGif?E:vcfg(E),f=gifFrame(phPhoto(q),q,logo),p=$('gPrev');p.width=f.width;p.height=f.height;p.getContext('2d').drawImage(f,0,0)}
 }
-$('segOut').onclick=e=>{const b=e.target.closest('button');if(!b)return;E.out=b.dataset.o;if(E.out!=='photo'&&E.n<2)E.n=2;showStep()};
+$('segOut').onclick=e=>{const b=e.target.closest('button');if(!b)return;E.out=b.dataset.o;showStep()};
 $('segN').onclick=e=>{if(e.target.dataset.n&&!e.target.classList.contains('dis')){E.n=+e.target.dataset.n;paintEdit()}};
+$('segGN').onclick=e=>{if(e.target.dataset.n){E.gn=+e.target.dataset.n;paintEdit()}};
+$('segV').onclick=e=>{if(e.target.dataset.v){E.vid=e.target.dataset.v==='1';showStep()}};
+$('segVF').onclick=e=>{if(e.target.dataset.m){E.vf=e.target.dataset.m==='1';showStepKeep()}};
 $('segFM').onclick=e=>{if(e.target.dataset.fm){E.format=e.target.dataset.fm;paintEdit()}};
 $('segM').onclick=e=>{if(e.target.dataset.m){E.frame=e.target.dataset.m==='1';showStepKeep()}};
 $('segGO').onclick=e=>{if(e.target.dataset.o){E.gif.orient=e.target.dataset.o;paintEdit()}};
@@ -542,8 +606,10 @@ $('back').onclick=()=>{stopCam();show('home')};
 $('flip').onclick=()=>{facing=facing==='user'?'environment':'user';startCam()};
 $('shoot').onclick=async()=>{
   if(shooting||!stream)return;shooting=true;photos=[];
-  for(let i=0;i<A.n;i++){
-    $('status').textContent='Foto '+(i+1)+' de '+A.n;
+  prepAudio();                       // o iPhone só libera o som dentro do toque
+  const N=shotsOf(A);
+  for(let i=0;i<N;i++){
+    $('status').textContent='Foto '+(i+1)+' de '+N;
     for(let c=A.countdown;c>0;c--){$('count').textContent=c;await sleep(1000)}
     $('count').textContent='';
     const v=$('video'),c=document.createElement('canvas'),k=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight));
@@ -552,23 +618,32 @@ $('shoot').onclick=async()=>{
     $('flash').style.opacity=1;await sleep(120);$('flash').style.opacity=0;await sleep(700);
   }
   shooting=false;stopCam();
-  file=null;pngBlob=null;gifFile=null;
-  const wantGif=A.out!=='photo'&&A.n>1;
+  file=null;pngBlob=null;gifFile=null;vidFile=null;
+  const wantGif=A.out!=='photo';
   if(wantGif){
     $('status').textContent='Criando GIF…';await sleep(40);
-    try{const blob=await makeGif(photos,A);gifFile=new File([blob],'gif-cabine.gif',{type:'image/gif'});
+    try{const blob=await makeGif(photos.slice(0,A.gn),A);gifFile=new File([blob],'gif-cabine.gif',{type:'image/gif'});
       if(gifUrl)URL.revokeObjectURL(gifUrl);gifUrl=URL.createObjectURL(blob);$('gifPrev').src=gifUrl}
     catch(err){toast('Não consegui criar o GIF.');gifFile=null}
   }
-  const wantArt=A.out!=='gif'||!gifFile;
+  if(A.vid){
+    $('status').textContent='Gravando o vídeo de 5 segundos… aguarde';await sleep(40);
+    try{const blob=await makeVideo(photos.slice(0,A.gn),A);vidFile=new File([blob],'video-cabine',{type:blob.type});
+      if(vidUrl)URL.revokeObjectURL(vidUrl);vidUrl=URL.createObjectURL(blob);$('vidPrev').src=vidUrl}
+    catch(err){toast('Não consegui criar o vídeo neste aparelho.');vidFile=null}
+  }
+  const wantArt=A.out!=='gif'||(!gifFile&&!vidFile);
   if(wantArt){
-    render($('final'),photos,A,await prep(A));
+    render($('final'),photos.slice(0,A.n),A,await prep(A));
     $('final').toBlob(b=>{file=new File([b],'foto-cabine.jpg',{type:'image/jpeg'})},'image/jpeg',.92);
     $('final').toBlob(b=>{pngBlob=b},'image/png');
   }
-  $('segRes').style.display=(wantArt&&gifFile)?'flex':'none';
-  $('resTitle').textContent=(wantArt&&gifFile)?'Foto e GIF prontos!':(gifFile?'Seu GIF ficou pronto!':'Sua arte ficou pronta!');
-  setOut(wantArt?'art':'gif');
+  const kinds=[wantArt&&'art',gifFile&&'gif',vidFile&&'vid'].filter(Boolean),NM={art:'Foto',gif:'GIF',vid:'Vídeo'};
+  qsa('#segRes button').forEach(b=>b.style.display=kinds.includes(b.dataset.k)?'':'none');
+  $('segRes').style.display=kinds.length>1?'flex':'none';
+  const nm=kinds.map(k=>NM[k]);
+  $('resTitle').textContent=kinds.length>1?nm.slice(0,-1).join(', ')+' e '+nm[nm.length-1].toLowerCase()+' prontos!':(kinds[0]==='gif'?'Seu GIF ficou pronto!':kinds[0]==='vid'?'Seu vídeo ficou pronto!':'Sua arte ficou pronta!');
+  setOut(kinds[0]||'art');
   show('result');
 };
 
@@ -579,17 +654,17 @@ function baseName(){   // NomeDoEvento_Celular (ou NomeDoEvento_data-hora, se n�
   const tag=d||(''+n.getFullYear()+p(n.getMonth()+1)+p(n.getDate())+'-'+p(n.getHours())+p(n.getMinutes())+p(n.getSeconds()));
   return (slug((A&&A.name)||'')||'Cabine')+'_'+tag;
 }
-const fileNameFor=f=>baseName()+(f.type==='image/gif'?'.gif':'.jpg');
+const fileNameFor=f=>baseName()+(f.type==='image/gif'?'.gif':f.type==='video/mp4'?'.mp4':f.type.startsWith('video/')?'.webm':'.jpg');
 const named=f=>new File([f],fileNameFor(f),{type:f.type});
 function download(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=fileNameFor(f);document.body.appendChild(a);a.click();a.remove()}
-const curFile=()=>outKind==='gif'?gifFile:file;
+const curFile=()=>outKind==='gif'?gifFile:outKind==='vid'?vidFile:file;
 function setOut(k){
-  outKind=k;$('artCard').style.display=k==='art'?'':'none';$('gifCardR').style.display=k==='gif'?'':'none';
+  outKind=k;$('artCard').style.display=k==='art'?'':'none';$('gifCardR').style.display=k==='gif'?'':'none';$('vidCardR').style.display=k==='vid'?'':'none';
+  if(k!=='vid'){try{$('vidPrev').pause()}catch(e){}}
   qsa('#segRes button').forEach(b=>b.classList.toggle('on',b.dataset.k===k));
-  $('share').textContent=k==='gif'?'Compartilhar GIF (escolher contato)':'Compartilhar com a foto anexada';
 }
 $('segRes').onclick=e=>{if(e.target.dataset.k)setOut(e.target.dataset.k)};
-const allFiles=()=>[file,gifFile].filter(Boolean);
+const allFiles=()=>[file,gifFile,vidFile].filter(Boolean);
 const isIOS=()=>/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 async function saveAll(){for(const f of allFiles()){download(f);await sleep(400)}}
 $('save').onclick=async()=>{
@@ -626,10 +701,9 @@ $('wa').onclick=async()=>{
   toast((copied?'Foto copiada: na conversa, toque e segure no campo de mensagem e cole. ':'')+(isIOS()?'Arquivos salvos em Arquivos > Downloads. Para a galeria, use "Salvar na galeria".':'Arquivos salvos no aparelho.'));
   setTimeout(()=>{location.href='https://wa.me/'+d+'?text='+encodeURIComponent(msg)},1800);
 };
-$('share').onclick=async()=>{const f=curFile();if(!f){toast('Aguarde um instante e tente de novo.');return}if(!(await shareFile(f))){download(f);toast('Seu aparelho não permite anexar direto. Arquivo salvo.')}};
 $('retake').onclick=()=>{show('cam');startCam()};
-$('next').onclick=()=>{$('phone').value='';file=null;gifFile=null;show('cam');startCam()};
-$('home2').onclick=()=>{$('phone').value='';file=null;gifFile=null;show('home')};
+$('next').onclick=()=>{$('phone').value='';file=null;gifFile=null;vidFile=null;show('cam');startCam()};
+$('home2').onclick=()=>{$('phone').value='';file=null;gifFile=null;vidFile=null;show('home')};
 
 // ---------- início ----------
 (async()=>{
