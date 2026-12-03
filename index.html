@@ -117,13 +117,13 @@ canvas.prev{display:block;max-width:100%;max-height:52vh;margin:0 auto;border-ra
     <div class="card" id="cardN"><h2>Fotos na foto (arte)</h2>
       <div class="seg" id="segN"><button data-n="1">1</button><button data-n="2">2</button><button data-n="3">3</button></div>
     </div>
-    <div class="card" id="cardGN"><h2>Fotos no GIF e no vídeo</h2>
+    <div class="card" id="cardGN"><h2>Fotos no GIF</h2>
       <div class="seg" id="segGN"><button data-n="2">2</button><button data-n="3">3</button></div>
     </div>
     <div class="card"><h2>Vídeo de 5 segundos com música</h2>
       <div class="seg" id="segV"><button data-v="0">Não</button><button data-v="1">Sim</button></div>
       <div id="vfBox" style="margin-top:10px"><div class="seg" id="segVF"><button data-m="1">Com moldura</button><button data-m="0">Sem moldura</button></div></div>
-      <p class="hint">Vídeo vertical (stories) com as fotos, a mesma cor, logo e texto da moldura e uma música padrão ao fundo.</p>
+      <p class="hint">Depois das fotos, a cabine grava 5 segundos do cliente em movimento, dentro da moldura (vertical, stories), com música padrão ao fundo.</p>
     </div>
     <p class="hint" id="nHint" style="text-align:center"></p>
   </section>
@@ -240,7 +240,7 @@ const FONT='600 72px "Cormorant Garamond",Georgia,serif';
 const FONTS={elegant:{css:'"Cormorant Garamond",Georgia,serif',w:600,k:1},script:{css:'"Dancing Script","Brush Script MT",cursive',w:700,k:1.12},modern:{css:'Montserrat,system-ui,sans-serif',w:600,k:.72}};
 const fontStr=c=>{const f=FONTS[c.textFont]||FONTS.elegant;return f.w+' '+Math.round(72*f.k)+'px '+f.css};
 const OUTNAME={photo:'Foto',gif:'GIF',both:'Foto + GIF'};
-const usesMulti=c=>c.out!=='photo'||c.vid;                       // GIF ou vídeo
+const usesMulti=c=>c.out!=='photo';                                  // tem GIF
 const shotsOf=c=>Math.max(c.out!=='gif'?c.n:0,usesMulti(c)?c.gn:0);   // quantas fotos a cabine tira
 const vcfg=c=>({...c,gif:{...c.gif,orient:'v',frame:c.vf!==false}});  // vídeo: sempre vertical
 let EV=[],E=null,A=null,stream=null,photos=[],file=null,pngBlob=null,gifFile=null,gifUrl=null,vidFile=null,vidUrl=null,outKind='art',shooting=false,facing='user',step=0;
@@ -414,22 +414,20 @@ function playJingle(ctx,dest,t0,dur){   // trilha própria, gerada no aparelho (
       const s=ctx.createBufferSource(),hp=ctx.createBiquadFilter(),g=ctx.createGain();s.buffer=buf;hp.type='highpass';hp.frequency.value=7000;g.gain.value=.16;s.connect(hp);hp.connect(g);g.connect(master);s.start(t)}
   }
 }
-async function makeVideo(list,c){
-  const vc=vcfg(c),logo=await prep(vc),frames=list.map(p=>gifFrame(p,vc,logo)),W=frames[0].width,H=frames[0].height;
-  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
-  const DUR=5000,k=frames.length,seg=DUR/k,FADE=Math.min(350,seg/2);
-  const draw=t=>{
-    const i=Math.min(k-1,Math.floor(t/seg)),u=t-i*seg,z=1+.035*(t/DUR);
-    const put=(f,a)=>{x.globalAlpha=a;const w=W*z,h=H*z;x.drawImage(f,(W-w)/2,(H-h)/2,w,h)};
-    x.globalAlpha=1;x.fillStyle='#000';x.fillRect(0,0,W,H);
-    if(i>0&&u<FADE){put(frames[i-1],1);put(frames[i],u/FADE)}else put(frames[i],1);
-    x.globalAlpha=1;
-  };
+async function recordClip(c,onTick){   // grava 5 s da câmera ao vivo, já dentro da moldura, com música
+  const vc=vcfg(c),logo=await prep(vc),L=gifLayout(vc),framed=vc.gif.frame!==false,k=720/L.W,W=720,H=Math.round(L.H*k);
+  const big=document.createElement('canvas');big.width=L.W;big.height=L.H;
+  if(framed){const g=big.getContext('2d');g.fillStyle=vc.color;g.fillRect(0,0,L.W,L.H);drawFooter(g,vc,logo,L.W,L.H,L.P,L.P+L.ph+20)}
+  const bg=document.createElement('canvas');bg.width=W;bg.height=H;bg.getContext('2d').drawImage(big,0,0,W,H);
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d'),v=$('video');
+  const rx=framed?Math.round(L.P*k):0,ry=rx,rw=framed?Math.round(L.pw*k):W,rh=framed?Math.round(L.ph*k):H;
+  const draw=()=>{x.fillStyle=framed?vc.color:'#000';x.fillRect(0,0,W,H);if(framed)x.drawImage(bg,0,0);drawCover(x,v,rx,ry,rw,rh)};   // fundo opaco: logo e texto por cima da cor
+  const DUR=5000;
   if(!window.MediaRecorder||!cv.captureStream)throw new Error('sem suporte');
   const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
   const mime=types.find(t=>MediaRecorder.isTypeSupported(t));if(!mime)throw new Error('sem formato');
   const run=async withAudio=>{
-    draw(0);
+    draw();
     const vs=cv.captureStream(30);let dest=null;
     if(withAudio&&actx){dest=actx.createMediaStreamDestination();dest.stream.getAudioTracks().forEach(t=>vs.addTrack(t))}
     const rec=new MediaRecorder(vs,{mimeType:mime,videoBitsPerSecond:4000000}),chunks=[],done=new Promise(r=>rec.onstop=r);
@@ -437,8 +435,8 @@ async function makeVideo(list,c){
     rec.start(250);
     if(dest)playJingle(actx,dest,actx.currentTime+.05,DUR/1000);
     const t0=performance.now();
-    await new Promise(res=>{const tick=()=>{const t=performance.now()-t0;if(t>=DUR){res();return}draw(t);setTimeout(tick,33)};tick()});
-    await sleep(120);rec.stop();await done;vs.getTracks().forEach(t=>t.stop());
+    await new Promise(res=>{const tick=()=>{const t=performance.now()-t0;if(t>=DUR){res();return}draw();if(onTick)onTick(Math.ceil((DUR-t)/1000));setTimeout(tick,33)};tick()});
+    rec.stop();await done;vs.getTracks().forEach(t=>t.stop());
     return new Blob(chunks,{type:mime.split(';')[0]});
   };
   try{return await run(true)}catch(e){return await run(false)}   // se o aparelho não aceitar o áudio, grava só o vídeo
@@ -605,7 +603,7 @@ function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=nul
 $('back').onclick=()=>{stopCam();show('home')};
 $('flip').onclick=()=>{facing=facing==='user'?'environment':'user';startCam()};
 $('shoot').onclick=async()=>{
-  if(shooting||!stream)return;shooting=true;photos=[];
+  if(shooting||!stream)return;shooting=true;photos=[];vidFile=null;
   prepAudio();                       // o iPhone só libera o som dentro do toque
   const N=shotsOf(A);
   for(let i=0;i<N;i++){
@@ -617,6 +615,16 @@ $('shoot').onclick=async()=>{
     photos.push(c);
     $('flash').style.opacity=1;await sleep(120);$('flash').style.opacity=0;await sleep(700);
   }
+  if(A.vid){
+    $('status').textContent='Agora o vídeo de 5 segundos! Prepare-se…';
+    for(let c=A.countdown;c>0;c--){$('count').textContent=c;await sleep(1000)}
+    $('count').textContent='';$('status').textContent='🔴 Gravando…';
+    try{const blob=await recordClip(A,t=>{$('count').textContent=t});vidFile=new File([blob],'video-cabine',{type:blob.type});
+      if(vidUrl)URL.revokeObjectURL(vidUrl);vidUrl=URL.createObjectURL(blob);$('vidPrev').src=vidUrl}
+    catch(err){toast('Não consegui gravar o vídeo neste aparelho.');vidFile=null}
+    $('count').textContent='';
+  }
+  const vidDone=vidFile;
   shooting=false;stopCam();
   file=null;pngBlob=null;gifFile=null;vidFile=null;
   const wantGif=A.out!=='photo';
@@ -626,12 +634,7 @@ $('shoot').onclick=async()=>{
       if(gifUrl)URL.revokeObjectURL(gifUrl);gifUrl=URL.createObjectURL(blob);$('gifPrev').src=gifUrl}
     catch(err){toast('Não consegui criar o GIF.');gifFile=null}
   }
-  if(A.vid){
-    $('status').textContent='Gravando o vídeo de 5 segundos… aguarde';await sleep(40);
-    try{const blob=await makeVideo(photos.slice(0,A.gn),A);vidFile=new File([blob],'video-cabine',{type:blob.type});
-      if(vidUrl)URL.revokeObjectURL(vidUrl);vidUrl=URL.createObjectURL(blob);$('vidPrev').src=vidUrl}
-    catch(err){toast('Não consegui criar o vídeo neste aparelho.');vidFile=null}
-  }
+  vidFile=vidDone;
   const wantArt=A.out!=='gif'||(!gifFile&&!vidFile);
   if(wantArt){
     render($('final'),photos.slice(0,A.n),A,await prep(A));
